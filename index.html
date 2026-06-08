@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>PATHMAKER — Route to Google Maps</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
+<link href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@500;600;700;800&family=Saira:wght@400;500;600&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet" />
+<style>
+  :root{
+    --bg:#0c0e0a;
+    --panel:#13160f;
+    --panel-2:#191d12;
+    --line:#2a301d;
+    --ink:#eef3e2;
+    --muted:#8b9377;
+    --acid:#c3f53a;
+    --acid-dim:#8fb12a;
+    --start:#c3f53a;
+    --end:#ff5a3c;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:"Saira",sans-serif;}
+  body{
+    display:flex;flex-direction:column;height:100dvh;overflow:hidden;
+    background-image:
+      radial-gradient(120% 80% at 100% 0%, rgba(195,245,58,.06), transparent 60%),
+      repeating-linear-gradient(0deg, rgba(255,255,255,.012) 0 1px, transparent 1px 3px);
+  }
+  header{
+    flex:0 0 auto;padding:14px 16px 12px;border-bottom:1px solid var(--line);
+    display:flex;align-items:center;justify-content:space-between;gap:12px;
+    background:linear-gradient(180deg, rgba(25,29,18,.7), rgba(12,14,10,.2));
+  }
+  .brand{display:flex;align-items:baseline;gap:10px;min-width:0;}
+  .brand h1{
+    font-family:"Saira Condensed",sans-serif;font-weight:800;letter-spacing:.06em;
+    font-size:24px;margin:0;line-height:1;text-transform:uppercase;
+  }
+  .brand h1 b{color:var(--acid);}
+  .brand .sub{font-family:"Space Mono",monospace;font-size:10px;color:var(--muted);letter-spacing:.18em;text-transform:uppercase;white-space:nowrap;}
+  .modes{display:flex;border:1px solid var(--line);border-radius:999px;overflow:hidden;flex:0 0 auto;}
+  .modes button{
+    appearance:none;border:0;background:transparent;color:var(--muted);
+    font-family:"Saira Condensed",sans-serif;font-weight:700;letter-spacing:.08em;text-transform:uppercase;
+    font-size:13px;padding:8px 16px;cursor:pointer;transition:.18s;
+  }
+  .modes button.on{background:var(--acid);color:#0c0e0a;}
+
+  .stage{flex:1 1 auto;display:flex;flex-direction:column;min-height:0;}
+  #map{height:52dvh;width:100%;background:#0c0e0a;z-index:1;}
+  .panel{
+    flex:1 1 auto;overflow:auto;padding:14px 16px 22px;background:var(--panel);
+    border-top:1px solid var(--line);display:flex;flex-direction:column;gap:14px;
+  }
+
+  .readouts{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;}
+  .stat{background:var(--panel-2);border:1px solid var(--line);border-radius:12px;padding:10px 12px;}
+  .stat .k{font-family:"Space Mono",monospace;font-size:9.5px;letter-spacing:.16em;color:var(--muted);text-transform:uppercase;}
+  .stat .v{font-family:"Space Mono",monospace;font-weight:700;font-size:20px;color:var(--ink);line-height:1.1;margin-top:4px;}
+  .stat .v small{font-size:11px;color:var(--muted);font-weight:400;}
+  .stat.cap .v{color:var(--acid);}
+  .stat.cap.full .v{color:var(--end);}
+
+  .toolrow{display:flex;gap:8px;flex-wrap:wrap;}
+  .btn{
+    appearance:none;cursor:pointer;border:1px solid var(--line);background:var(--panel-2);color:var(--ink);
+    font-family:"Saira Condensed",sans-serif;font-weight:700;letter-spacing:.06em;text-transform:uppercase;font-size:13px;
+    padding:10px 14px;border-radius:10px;transition:.15s;display:inline-flex;align-items:center;gap:7px;
+  }
+  .btn:hover{border-color:var(--acid-dim);}
+  .btn:active{transform:translateY(1px);}
+  .btn.ghost{background:transparent;}
+  .btn .dot{width:7px;height:7px;border-radius:50%;background:var(--muted);}
+  .btn.locate .dot{background:var(--acid);box-shadow:0 0 8px var(--acid);}
+
+  .hint{font-size:12.5px;color:var(--muted);line-height:1.5;}
+  .hint b{color:var(--ink);font-weight:600;}
+
+  .ptlist{display:flex;flex-direction:column;gap:6px;max-height:160px;overflow:auto;}
+  .pt{display:flex;align-items:center;gap:10px;background:var(--panel-2);border:1px solid var(--line);border-radius:9px;padding:7px 9px;}
+  .pt .idx{
+    flex:0 0 auto;width:22px;height:22px;border-radius:6px;display:grid;place-items:center;
+    font-family:"Space Mono",monospace;font-weight:700;font-size:11px;background:#23291a;color:var(--ink);
+  }
+  .pt.s .idx{background:var(--start);color:#0c0e0a;}
+  .pt.e .idx{background:var(--end);color:#0c0e0a;}
+  .pt .co{flex:1 1 auto;font-family:"Space Mono",monospace;font-size:11.5px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .pt .x{flex:0 0 auto;cursor:pointer;border:0;background:transparent;color:var(--muted);font-size:16px;line-height:1;padding:2px 6px;border-radius:6px;}
+  .pt .x:hover{color:var(--end);background:rgba(255,90,60,.1);}
+
+  .export{border-top:1px solid var(--line);padding-top:14px;display:flex;flex-direction:column;gap:12px;}
+  .export.dim{opacity:.45;pointer-events:none;}
+  .open{
+    display:flex;align-items:center;justify-content:center;gap:9px;text-decoration:none;
+    background:var(--acid);color:#0c0e0a;font-family:"Saira Condensed",sans-serif;font-weight:800;
+    letter-spacing:.06em;text-transform:uppercase;font-size:16px;padding:15px;border-radius:12px;
+    box-shadow:0 6px 22px rgba(195,245,58,.18);transition:.15s;
+  }
+  .open:active{transform:translateY(1px);}
+  .open svg{width:18px;height:18px;}
+
+  .share{display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap;}
+  .urlwrap{flex:1 1 220px;min-width:200px;display:flex;flex-direction:column;gap:7px;}
+  .urlwrap label{font-family:"Space Mono",monospace;font-size:9.5px;letter-spacing:.16em;color:var(--muted);text-transform:uppercase;}
+  .urlrow{display:flex;gap:7px;}
+  #url{
+    flex:1 1 auto;width:100%;background:#0c0e0a;border:1px solid var(--line);border-radius:9px;color:var(--muted);
+    font-family:"Space Mono",monospace;font-size:11px;padding:9px 10px;resize:none;height:62px;
+  }
+  .copybtn{flex:0 0 auto;}
+  .qrbox{flex:0 0 auto;display:flex;flex-direction:column;align-items:center;gap:6px;}
+  .qrbox .qframe{background:#fff;padding:7px;border-radius:10px;line-height:0;}
+  #qr{width:124px;height:124px;}
+  .qrbox span{font-family:"Space Mono",monospace;font-size:9px;letter-spacing:.12em;color:var(--muted);text-transform:uppercase;}
+
+  .toast{
+    position:fixed;left:50%;bottom:22px;transform:translateX(-50%) translateY(20px);
+    background:var(--acid);color:#0c0e0a;font-family:"Saira Condensed",sans-serif;font-weight:700;
+    letter-spacing:.05em;text-transform:uppercase;font-size:13px;padding:11px 18px;border-radius:999px;
+    opacity:0;pointer-events:none;transition:.25s;z-index:9999;box-shadow:0 8px 26px rgba(0,0,0,.4);
+  }
+  .toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
+
+  /* Leaflet pin markers */
+  .pin{
+    width:28px;height:28px;border-radius:50% 50% 50% 2px;transform:rotate(45deg);
+    background:#23291a;border:2px solid var(--ink);box-shadow:0 3px 8px rgba(0,0,0,.5);
+    display:grid;place-items:center;
+  }
+  .pin span{transform:rotate(-45deg);font-family:"Space Mono",monospace;font-weight:700;font-size:12px;color:var(--ink);}
+  .pin.start{background:var(--start);border-color:#0c0e0a;}
+  .pin.start span{color:#0c0e0a;}
+  .pin.end{background:var(--end);border-color:#0c0e0a;}
+  .pin.end span{color:#0c0e0a;}
+  .leaflet-container{background:#0c0e0a;font-family:"Saira",sans-serif;}
+  .leaflet-control-attribution{background:rgba(12,14,10,.7)!important;color:#6c7458!important;}
+  .leaflet-control-attribution a{color:#8b9377!important;}
+
+  @media(min-width:900px){
+    .stage{flex-direction:row;}
+    #map{height:100%;flex:1.7 1 0;}
+    .panel{flex:1 1 0;max-width:430px;border-top:0;border-left:1px solid var(--line);}
+  }
+</style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <h1>PATH<b>MAKER</b></h1>
+      <span class="sub" id="subtitle">tap map · build route</span>
+    </div>
+    <div class="modes" id="modes">
+      <button data-mode="run" class="on">Run</button>
+      <button data-mode="bike">Bike</button>
+    </div>
+  </header>
+
+  <div class="stage">
+    <div id="map"></div>
+    <div class="panel">
+      <div class="readouts">
+        <div class="stat"><div class="k">Distance ~</div><div class="v" id="dist">0.0<small> km</small></div></div>
+        <div class="stat cap" id="capStat"><div class="k">Stops</div><div class="v"><span id="count">0</span><small>/10</small></div></div>
+        <div class="stat"><div class="k">Mode</div><div class="v" id="modeOut" style="font-size:16px;padding-top:3px;">RUN</div></div>
+      </div>
+
+      <div class="toolrow">
+        <button class="btn locate" id="locate"><span class="dot"></span>Locate me</button>
+        <button class="btn ghost" id="undo">Undo</button>
+        <button class="btn ghost" id="clear">Clear</button>
+      </div>
+
+      <p class="hint">Tap the map to drop stops. The <b>first</b> is your start, the <b>last</b> is your finish. Google routes along streets/paths between them, so keep stops on roads. Max 10 stops (Google's limit).</p>
+
+      <div class="ptlist" id="ptlist"></div>
+
+      <div class="export dim" id="export">
+        <a class="open" id="openBtn" href="#" target="_blank" rel="noopener noreferrer">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.3-7-11a7 7 0 0 1 14 0c0 4.7-7 11-7 11z"/><circle cx="12" cy="10" r="2.4"/></svg>
+          Open in Google Maps
+        </a>
+        <div class="share">
+          <div class="urlwrap">
+            <label>Route link</label>
+            <textarea id="url" readonly spellcheck="false"></textarea>
+            <div class="urlrow"><button class="btn copybtn" id="copy" style="width:100%;justify-content:center;">Copy link</button></div>
+          </div>
+          <div class="qrbox">
+            <div class="qframe"><div id="qr"></div></div>
+            <span>Scan → iPhone</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>
+(function(){
+  var MAX = 10;
+  var points = [];      // {lat,lng}
+  var mode = "run";     // run -> walking, bike -> bicycling
+  var qr = null;
+
+  // --- Map (default: Erlangen) ---
+  var map = L.map("map", {zoomControl:true, doubleClickZoom:false}).setView([49.5897, 11.0120], 14);
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom:19, attribution:'&copy; OpenStreetMap'
+  }).addTo(map);
+
+  var markersLayer = L.layerGroup().addTo(map);
+  var line = L.polyline([], {color:"#c3f53a", weight:4, opacity:.9, dashArray:"1 8", lineCap:"round"}).addTo(map);
+
+  setTimeout(function(){ map.invalidateSize(); }, 200);
+  window.addEventListener("resize", function(){ map.invalidateSize(); });
+
+  map.on("click", function(e){ addPoint(e.latlng.lat, e.latlng.lng); });
+
+  // --- Core ---
+  function addPoint(lat, lng){
+    if(points.length >= MAX){ toast("Max 10 stops (Google limit)"); return; }
+    points.push({lat:lat, lng:lng});
+    redraw();
+  }
+  function removeAt(i){ points.splice(i,1); redraw(); }
+  function redraw(){
+    markersLayer.clearLayers();
+    points.forEach(function(p,i){
+      var isStart = i===0;
+      var isEnd = (i===points.length-1) && points.length>1;
+      var cls = "pin" + (isStart?" start":"") + (isEnd?" end":"");
+      var icon = L.divIcon({className:"", iconSize:[28,28], iconAnchor:[14,26],
+        html:'<div class="'+cls+'"><span>'+(i+1)+'</span></div>'});
+      L.marker([p.lat,p.lng], {icon:icon}).addTo(markersLayer);
+    });
+    line.setLatLngs(points.map(function(p){return [p.lat,p.lng];}));
+    render();
+  }
+
+  function haversine(a,b){
+    var R=6371, toR=Math.PI/180;
+    var dLat=(b.lat-a.lat)*toR, dLng=(b.lng-a.lng)*toR;
+    var s=Math.sin(dLat/2)*Math.sin(dLat/2)+Math.cos(a.lat*toR)*Math.cos(b.lat*toR)*Math.sin(dLng/2)*Math.sin(dLng/2);
+    return R*2*Math.atan2(Math.sqrt(s),Math.sqrt(1-s));
+  }
+  function totalDist(){
+    var d=0; for(var i=1;i<points.length;i++) d+=haversine(points[i-1],points[i]); return d;
+  }
+
+  function buildUrl(){
+    if(points.length<2) return "";
+    var o=points[0], d=points[points.length-1], mids=points.slice(1,-1);
+    function c(p){ return p.lat.toFixed(6)+","+p.lng.toFixed(6); }
+    var u="https://www.google.com/maps/dir/?api=1"
+        +"&origin="+c(o)+"&destination="+c(d);
+    if(mids.length) u+="&waypoints="+encodeURIComponent(mids.map(c).join("|"));
+    u+="&travelmode="+(mode==="bike"?"bicycling":"walking");
+    return u;
+  }
+
+  // --- Render UI ---
+  function render(){
+    var n=points.length;
+    document.getElementById("count").textContent=n;
+    document.getElementById("dist").innerHTML=totalDist().toFixed(1)+'<small> km</small>';
+    var capStat=document.getElementById("capStat");
+    capStat.classList.toggle("full", n>=MAX);
+
+    // list
+    var list=document.getElementById("ptlist"); list.innerHTML="";
+    points.forEach(function(p,i){
+      var isStart=i===0, isEnd=(i===n-1)&&n>1;
+      var row=document.createElement("div");
+      row.className="pt"+(isStart?" s":"")+(isEnd?" e":"");
+      row.innerHTML='<div class="idx">'+(i+1)+'</div>'
+        +'<div class="co">'+p.lat.toFixed(5)+', '+p.lng.toFixed(5)
+        +(isStart?'  · START':isEnd?'  · FINISH':'')+'</div>'
+        +'<button class="x" title="remove">&times;</button>';
+      row.querySelector(".x").addEventListener("click", function(){ removeAt(i); });
+      list.appendChild(row);
+    });
+
+    // export block
+    var url=buildUrl();
+    var exp=document.getElementById("export");
+    var openBtn=document.getElementById("openBtn");
+    var urlField=document.getElementById("url");
+    if(url){
+      exp.classList.remove("dim");
+      openBtn.href=url;
+      urlField.value=url;
+      makeQR(url);
+    }else{
+      exp.classList.add("dim");
+      openBtn.href="#";
+      urlField.value="";
+      makeQR("");
+    }
+  }
+
+  function makeQR(text){
+    var el=document.getElementById("qr");
+    if(!qr){ qr=new QRCode(el,{width:124,height:124,colorDark:"#0c0e0a",colorLight:"#ffffff",correctLevel:QRCode.CorrectLevel.M}); }
+    el.title=text||"";
+    if(text){ qr.makeCode(text); } else { qr.clear(); }
+  }
+
+  // --- Controls ---
+  document.getElementById("undo").addEventListener("click", function(){ if(points.length){ points.pop(); redraw(); } });
+  document.getElementById("clear").addEventListener("click", function(){ points=[]; redraw(); });
+
+  document.getElementById("modes").addEventListener("click", function(e){
+    var b=e.target.closest("button"); if(!b) return;
+    mode=b.getAttribute("data-mode");
+    [].forEach.call(this.querySelectorAll("button"), function(x){ x.classList.toggle("on", x===b); });
+    document.getElementById("modeOut").textContent = mode==="bike" ? "BIKE" : "RUN";
+    line.setStyle({color: mode==="bike" ? "#4fd1ff" : "#c3f53a"});
+    document.querySelector(".open svg") && null;
+    render();
+  });
+
+  document.getElementById("locate").addEventListener("click", function(){
+    if(!navigator.geolocation){ toast("Location not available"); return; }
+    toast("Locating…");
+    navigator.geolocation.getCurrentPosition(function(pos){
+      map.setView([pos.coords.latitude,pos.coords.longitude], 16);
+      toast("Centered on you");
+    }, function(){ toast("Couldn't get location"); }, {enableHighAccuracy:true, timeout:8000});
+  });
+
+  document.getElementById("copy").addEventListener("click", function(){
+    var url=buildUrl(); if(!url){ toast("Add at least 2 stops"); return; }
+    var field=document.getElementById("url");
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(url).then(function(){toast("Link copied");}).catch(fallback);
+    } else { fallback(); }
+    function fallback(){ field.focus(); field.select(); try{document.execCommand("copy");toast("Link copied");}catch(e){toast("Select & copy manually");} }
+  });
+
+  document.getElementById("openBtn").addEventListener("click", function(e){
+    if(points.length<2){ e.preventDefault(); toast("Add at least 2 stops"); }
+  });
+
+  // --- Toast ---
+  var tt;
+  function toast(msg){
+    var t=document.getElementById("toast"); t.textContent=msg; t.classList.add("show");
+    clearTimeout(tt); tt=setTimeout(function(){ t.classList.remove("show"); }, 1700);
+  }
+
+  render();
+})();
+</script>
+</body>
+</html>
