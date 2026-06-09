@@ -323,13 +323,31 @@
     render();
   });
 
+  var meMarker = null;
+  function showMe(pos){
+    var lat=pos.coords.latitude, lng=pos.coords.longitude;
+    map.setView([lat,lng], 16);
+    if(meMarker){ map.removeLayer(meMarker); }
+    meMarker = L.circleMarker([lat,lng], {radius:8, color:"#c3f53a", weight:3, fillColor:"#c3f53a", fillOpacity:.35}).addTo(map);
+    toast("Centered on you");
+  }
+  function geoFail(err, retried){
+    if(err && err.code===1){ toast("Location blocked — allow it for this site in your browser/Settings"); return; }
+    if(err && err.code===2){ toast("Position unavailable — check GPS / Location Services"); return; }
+    if(err && err.code===3 && !retried){
+      // timeout on high accuracy: retry with network-based location
+      navigator.geolocation.getCurrentPosition(showMe, function(e){ geoFail(e, true); },
+        {enableHighAccuracy:false, timeout:15000, maximumAge:60000});
+      return;
+    }
+    toast("Couldn't get location — try again outdoors / check signal");
+  }
   document.getElementById("locate").addEventListener("click", function(){
-    if(!navigator.geolocation){ toast("Location not available"); return; }
+    if(!navigator.geolocation){ toast("This browser has no location support"); return; }
+    if(window.isSecureContext===false){ toast("Location needs HTTPS — open the github.io link"); return; }
     toast("Locating…");
-    navigator.geolocation.getCurrentPosition(function(pos){
-      map.setView([pos.coords.latitude,pos.coords.longitude], 16);
-      toast("Centered on you");
-    }, function(){ toast("Couldn't get location"); }, {enableHighAccuracy:true, timeout:8000});
+    navigator.geolocation.getCurrentPosition(showMe, function(e){ geoFail(e, false); },
+      {enableHighAccuracy:true, timeout:10000, maximumAge:30000});
   });
 
   document.getElementById("copy").addEventListener("click", function(){
