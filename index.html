@@ -180,6 +180,10 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.3-7-11a7 7 0 0 1 14 0c0 4.7-7 11-7 11z"/><circle cx="12" cy="10" r="2.4"/></svg>
           Open in Google Maps
         </a>
+        <button class="btn gpxbtn" id="gpx" style="width:100%;justify-content:center;">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="width:16px;height:16px;"><path d="M12 3v12"/><path d="m7 11 5 5 5-5"/><path d="M5 21h14"/></svg>
+          Download GPX (for watch app)
+        </button>
         <div class="share">
           <div class="urlwrap">
             <label>Route link</label>
@@ -361,6 +365,42 @@
 
   document.getElementById("openBtn").addEventListener("click", function(e){
     if(points.length<2){ e.preventDefault(); toast("Add at least 2 stops"); }
+  });
+
+  // --- GPX export ---
+  function buildGpx(){
+    var name="PATHMAKER "+(mode==="bike"?"BIKE":"RUN")+" "+totalDist().toFixed(1)+"km";
+    var pts=points.map(function(p){
+      return '    <trkpt lat="'+p.lat.toFixed(6)+'" lon="'+p.lng.toFixed(6)+'"></trkpt>';
+    }).join("\n");
+    return '<?xml version="1.0" encoding="UTF-8"?>\n'
+      +'<gpx version="1.1" creator="PATHMAKER" xmlns="http://www.topografix.com/GPX/1/1">\n'
+      +'  <metadata><name>'+name+'</name></metadata>\n'
+      +'  <trk>\n    <name>'+name+'</name>\n    <trkseg>\n'+pts+'\n    </trkseg>\n  </trk>\n'
+      +'</gpx>\n';
+  }
+
+  document.getElementById("gpx").addEventListener("click", function(){
+    if(points.length<2){ toast("Add at least 2 stops"); return; }
+    var xml=buildGpx();
+    var fname="pathmaker-"+mode+"-"+totalDist().toFixed(1)+"km.gpx";
+    var blob=new Blob([xml], {type:"application/gpx+xml"});
+    // Prefer the share sheet on mobile (lets you send straight to a watch app)
+    try{
+      var file=new File([blob], fname, {type:"application/gpx+xml"});
+      if(navigator.canShare && navigator.canShare({files:[file]})){
+        navigator.share({files:[file], title:fname}).then(function(){toast("Shared GPX");}).catch(function(){download();});
+        return;
+      }
+    }catch(e){}
+    download();
+    function download(){
+      var url=URL.createObjectURL(blob);
+      var a=document.createElement("a");
+      a.href=url; a.download=fname; document.body.appendChild(a); a.click();
+      setTimeout(function(){ document.body.removeChild(a); URL.revokeObjectURL(url); }, 500);
+      toast("GPX downloaded");
+    }
   });
 
   // --- Toast ---
